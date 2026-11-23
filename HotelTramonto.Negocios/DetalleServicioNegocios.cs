@@ -13,6 +13,7 @@ namespace HotelTramonto.Negocios
         public void Insertar(
             int idServicio,
             int idReserva,
+            int idDetalleReserva,
             int cantidad,
             decimal precioUnitario)
         {
@@ -23,6 +24,10 @@ namespace HotelTramonto.Negocios
             if (idReserva <= 0)
                 throw new ArgumentException(
                     "La reserva seleccionada no es válida.");
+
+            if (idDetalleReserva <= 0)
+                throw new ArgumentException(
+                    "La habitación seleccionada no es válida.");
 
             if (cantidad <= 0)
                 throw new ArgumentException(
@@ -35,6 +40,7 @@ namespace HotelTramonto.Negocios
             datos.Insertar(
                 idServicio,
                 idReserva,
+                idDetalleReserva,
                 cantidad,
                 precioUnitario);
         }

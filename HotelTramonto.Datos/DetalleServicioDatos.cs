@@ -5,9 +5,11 @@ namespace HotelTramonto.Datos
 {
     public class DetalleServicioDatos
     {
+
         public void Insertar(
             int idServicios,
             int idReserva,
+            int idDetalleReserva,
             int cantidad,
             decimal precioUnitario)
         {
@@ -19,12 +21,14 @@ namespace HotelTramonto.Datos
 
             comando.Parameters.AddWithValue("@id_servicios", idServicios);
             comando.Parameters.AddWithValue("@id_reserva", idReserva);
+            comando.Parameters.AddWithValue("@id_detalle_reserva", idDetalleReserva);
             comando.Parameters.AddWithValue("@cantidad", cantidad);
             comando.Parameters.AddWithValue("@precio_unitario", precioUnitario);
 
             conexion.Open();
             comando.ExecuteNonQuery();
         }
+
 
         public DataTable ListarPorReserva(int idReserva)
         {

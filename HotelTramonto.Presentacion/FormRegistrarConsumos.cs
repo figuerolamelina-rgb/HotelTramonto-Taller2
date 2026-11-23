@@ -11,7 +11,7 @@ namespace HotelTramonto.Presentacion
     public partial class FormRegistrarConsumos : Form
     {
         private int idReserva;
-
+        private int idDetalleReserva;
         private readonly HabitacionNegocios habitacionNegocio =
             new HabitacionNegocios();
 
@@ -48,12 +48,13 @@ namespace HotelTramonto.Presentacion
         public FormRegistrarConsumos()
         {
             idReserva = 0;
+            idDetalleReserva = 0;
 
             InitializeComponent();
             ConfigurarFormulario();
             CargarProductos();
-
             CargarHabitaciones();
+
             btnAgregar.Enabled = false;
         }
 
@@ -63,15 +64,14 @@ namespace HotelTramonto.Presentacion
                 throw new ArgumentException("El ID de reserva no es válido.");
 
             this.idReserva = idReserva;
+            idDetalleReserva = 0;
 
             InitializeComponent();
             ConfigurarFormulario();
-
-            lblHabitacion.Visible = false;
-            cmbHabitacion.Visible = false;
-
             CargarProductos();
-            CargarConsumos();
+            CargarHabitaciones();
+
+            btnAgregar.Enabled = false;
         }
 
         private void ConfigurarFormulario()
@@ -331,13 +331,20 @@ namespace HotelTramonto.Presentacion
                         " " + fila["apellido_huesped"];
                 }
 
+                // Si el formulario se abrió desde una reserva,
+                // mostrar únicamente sus habitaciones.
+                DataView vista = new DataView(habitaciones);
+
+                if (idReserva > 0)
+                    vista.RowFilter = "id_reserva = " + idReserva;
+
                 cmbHabitacion.DataSource = null;
                 cmbHabitacion.DisplayMember = "descripcion";
-                cmbHabitacion.ValueMember = "id_habitacion";
-                cmbHabitacion.DataSource = habitaciones;
+                cmbHabitacion.ValueMember = "id_detalle_reserva";
+                cmbHabitacion.DataSource = vista;
                 cmbHabitacion.SelectedIndex = -1;
 
-                if (habitaciones.Rows.Count == 0)
+                if (vista.Count == 0)
                 {
                     MostrarMensaje(
                         "Sin habitaciones ocupadas",
@@ -429,7 +436,7 @@ namespace HotelTramonto.Presentacion
 
         private void btnAgregar_Click(object sender, EventArgs e)
         {
-            if (idReserva <= 0)
+            if (idReserva <= 0 || idDetalleReserva <= 0)
             {
                 MostrarMensaje(
                     "Habitación requerida",
@@ -475,6 +482,7 @@ namespace HotelTramonto.Presentacion
                 detalleNegocio.Insertar(
                     idServicio,
                     idReserva,
+                    idDetalleReserva,
                     cantidad,
                     precioSeleccionado);
 
@@ -691,6 +699,9 @@ namespace HotelTramonto.Presentacion
             {
                 idReserva = Convert.ToInt32(habitacion["id_reserva"]);
 
+                idDetalleReserva =
+                    Convert.ToInt32(habitacion["id_detalle_reserva"]);
+
                 lblReserva.Text = "Reserva N.º: " + idReserva;
 
                 btnAgregar.Enabled = true;
@@ -700,6 +711,7 @@ namespace HotelTramonto.Presentacion
             else
             {
                 idReserva = 0;
+                idDetalleReserva = 0;
 
                 lblReserva.Text = "Seleccioná una habitación";
 
