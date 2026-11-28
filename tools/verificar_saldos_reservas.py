@@ -61,11 +61,23 @@ class SaldosReservas(unittest.TestCase):
         self.db.execute('CREATE VIEW vw_Reserva_GestionConSaldos ' + view)
 
     def consulta(self, nombre, **params):
-        query = re.search(r'\bSELECT\s+.*?;', self.sql['sp_Reserva_' + nombre], re.S)[0].replace('dbo.', '')
+        sentencias = re.findall(r'\bSELECT\s+.*?;', self.sql['sp_Reserva_' + nombre].replace('dbo.', ''), re.S)
+        if nombre == 'ConsultarSaldo':
+            lectura, query = sentencias
+            proyeccion, origen = lectura.split('FROM')
+            proyeccion = re.sub(r'@(\w+)\s*=\s*(\w+)', r'\2 AS \1', proyeccion)
+            fila = self.db.execute(proyeccion + 'FROM' + origen, params).fetchone()
+            self.assertIsNotNone(fila)
+            params.update(dict(fila))
+        else:
+            query, = sentencias
         return self.db.execute(query, params).fetchall()
 
     def comprobar(self, alojamiento, servicios):
         detalle, = self.consulta('ConsultarSaldo', id_reserva=1)
+        self.assertEqual({'id_reserva': 1, 'total_alojamiento': 10001, 'pagado_alojamiento': 10001 - alojamiento,
+                          'saldo_alojamiento': alojamiento, 'total_servicios': 551, 'pagado_servicios': 551 - servicios,
+                          'saldo_servicios': servicios, 'total_pendiente': alojamiento + servicios}, dict(detalle))
         for nombre, params in [('Listar', {}), ('ListarPorEstado', {'estado': 'CHECKIN'}),
                                ('ListarPorFechas', {'fecha_desde': 3, 'fecha_hasta': 3}),
                                ('ListarPorHuesped', {'id_huesped': 1})]:
@@ -74,7 +86,6 @@ class SaldosReservas(unittest.TestCase):
                 for columna, esperado in [('saldo_alojamiento', alojamiento), ('saldo_servicios', servicios)]:
                     self.assertEqual(esperado, detalle[columna])
                     self.assertEqual(esperado, fila[columna])
-        self.assertEqual(alojamiento + servicios, detalle['total_pendiente'])
 
     def test_parciales_reembolsos_y_consumos_sin_multiplicar_habitaciones(self):
         self.comprobar(8602, 500)
@@ -89,7 +100,22 @@ class SaldosReservas(unittest.TestCase):
                          ('id_reserva', 'habitaciones', 'saldo_alojamiento', 'saldo_servicios')))
         self.assertEqual([], self.consulta('ListarPorEstado', estado='FINALIZADA'))
         self.assertEqual([], self.consulta('ListarPorHuesped', id_huesped=3))
-        self.assertIn('THROW 50020', self.sql['sp_Reserva_ConsultarSaldo'])
+
+    def test_consultar_saldo_rechaza_antes_del_primer_resultado(self):
+        cuerpo = self.sql['sp_Reserva_ConsultarSaldo']
+        antes, despues = cuerpo.split("IF @@ROWCOUNT = 0 THROW 50020, 'La reserva no existe.', 1;")
+        lecturas = re.findall(r'\bSELECT\s+(.*?);', antes, re.S)
+        self.assertEqual(1, len(lecturas))
+        proyeccion, origen = lecturas[0].split('FROM')
+        for asignacion in proyeccion.split(','):
+            self.assertRegex(asignacion.strip(), r'^@\w+\s*=\s*\w+$')
+        self.assertEqual('dbo.vw_Reserva_GestionConSaldos WHERE id_reserva = @id_reserva', origen.strip())
+        for id_reserva in (-1, None):
+            with self.subTest(id_reserva=id_reserva):
+                self.assertIsNone(self.db.execute('SELECT id_reserva FROM ' + origen.replace('dbo.', ''),
+                                                  {'id_reserva': id_reserva}).fetchone())
+        self.assertTrue(despues.lstrip().startswith('SELECT '))
+        self.assertNotIn('FROM', despues)
 
     def test_contratos_originales_identificados_antes_de_alterar(self):
         base = (SQL / 'Procedimientos_Almacenados.sql').read_text(encoding='utf-8-sig')

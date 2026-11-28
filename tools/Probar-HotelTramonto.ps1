@@ -399,7 +399,7 @@ try {
         'base de datos HotelTramonto/servicios-habitaciones/04_ConcurrenciaPagos.sql'='A7097D597A34BB1982D35286782C44CF436CA7DE5EE3947567DC36D4DD093929'
         'base de datos HotelTramonto/servicios-habitaciones/05_VerificarConcurrencia.sql'='215B55442797C765ECAE9DFF9E131DBCB4EC74C867D28B33F56A559546DE7C85'
         'base de datos HotelTramonto/servicios-habitaciones/06_SuspenderEscrituras.sql'='C438B6F177EBDE22925CFF036556AA53EB21A7CF02BB5C3E64CF97BFECEA3A4A'
-        'base de datos HotelTramonto/servicios-habitaciones/11_SaldosReservas.sql'='03853D3BA711621E5451D092B1F39D9E151242CDFF6DA573494DBE2C90625FAC'
+        'base de datos HotelTramonto/servicios-habitaciones/11_SaldosReservas.sql'='B77C6F03E5E198B885ED06CCAF81D90DDE0D1A18FB8B2027483383374A9BD941'
         'tests/HotelTramonto.VerificacionSql/CasosSaldos.cs'='96E0EA95D55B8B11C0BCC5A2294245663DEDE671904D1B7E95215E830B6EFE25'
         'tests/HotelTramonto.VerificacionSql/CasosSql.cs'='1E6CABDA0C2311D0666005E61789CC4521C259BB7ACB153FCD858C8A712356C3'
         'tests/HotelTramonto.VerificacionSql/ContratosBase.cs'='2AB522B10163C96027B32E8812988A7F4B27B8816C326991B71436B3C0BC52DD'

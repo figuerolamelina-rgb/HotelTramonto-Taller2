@@ -11,10 +11,10 @@ SET ANSI_NULLS ON;
 SET QUOTED_IDENTIFIER ON;
 
 -- SHA-256 UTF-16LE desde el nombre, con finales LF, de los originales
--- versionados y los tres listados publicados por Iara en 1f9d482.
+-- versionados, los tres listados de Iara (1f9d482) y el detalle previo (d771754).
 DECLARE @modulos TABLE (
     orden int PRIMARY KEY, nombre sysname, tipo varchar(2), cuerpo nvarchar(max),
-    original binary(32), iara binary(32)
+    original binary(32), alternativa binary(32)
 );
 INSERT @modulos VALUES (1, N'vw_Reserva_GestionConSaldos', 'V', N'
 AS
@@ -86,11 +86,17 @@ END;', 0xf2c56973983454b7188dcb66dece45dc747649018454f0b5a20921081913c341, NULL)
 AS
 BEGIN
     SET NOCOUNT ON;
-    SELECT id_reserva, total AS total_alojamiento, pagado_alojamiento, saldo_alojamiento,
-           total_servicios, pagado_servicios, saldo_servicios, saldo_alojamiento + saldo_servicios AS total_pendiente
+    DECLARE @total_alojamiento decimal(10,2), @pagado_alojamiento decimal(19,2), @saldo_alojamiento decimal(20,2),
+            @total_servicios decimal(19,2), @pagado_servicios decimal(19,2), @saldo_servicios decimal(20,2);
+    SELECT @total_alojamiento = total, @pagado_alojamiento = pagado_alojamiento, @saldo_alojamiento = saldo_alojamiento,
+           @total_servicios = total_servicios, @pagado_servicios = pagado_servicios, @saldo_servicios = saldo_servicios
     FROM dbo.vw_Reserva_GestionConSaldos WHERE id_reserva = @id_reserva;
     IF @@ROWCOUNT = 0 THROW 50020, ''La reserva no existe.'', 1;
-END;', 0x7eed0a90b65e1ac2088e272a5948128c6328e19970cb2d634bb024ff1528bdce, NULL);
+    SELECT @id_reserva AS id_reserva, @total_alojamiento AS total_alojamiento,
+           @pagado_alojamiento AS pagado_alojamiento, @saldo_alojamiento AS saldo_alojamiento,
+           @total_servicios AS total_servicios, @pagado_servicios AS pagado_servicios, @saldo_servicios AS saldo_servicios,
+           @saldo_alojamiento + @saldo_servicios AS total_pendiente;
+END;', 0x7eed0a90b65e1ac2088e272a5948128c6328e19970cb2d634bb024ff1528bdce, 0x43501b55450563835f8af57bffbf3da6ae5caa827f3f20b4b25592431a17bf71);
 
 BEGIN TRY
     BEGIN TRANSACTION;
@@ -100,11 +106,11 @@ BEGIN TRY
     IF @lock < 0 THROW 52003, 'No se pudo bloquear la instalacion de saldos.', 1;
     DECLARE @orden int = 1, @nombre sysname, @tipo varchar(2), @palabra nvarchar(12), @id int,
             @cuerpo nvarchar(max), @actual nvarchar(max), @ddl nvarchar(max), @verbo nvarchar(max),
-            @original binary(32), @iara binary(32), @firma binary(32), @instalada binary(32),
+            @original binary(32), @alternativa binary(32), @firma binary(32), @instalada binary(32),
             @mensaje nvarchar(2048), @pos int, @blancos nvarchar(4) = N' ' + NCHAR(9) + NCHAR(10) + NCHAR(13);
     WHILE @orden <= (SELECT MAX(orden) FROM @modulos)
     BEGIN
-        SELECT @nombre = nombre, @tipo = tipo, @cuerpo = cuerpo, @original = original, @iara = iara
+        SELECT @nombre = nombre, @tipo = tipo, @cuerpo = cuerpo, @original = original, @alternativa = alternativa
         FROM @modulos WHERE orden = @orden;
         SET @palabra = CASE WHEN @tipo = 'V' THEN N'VIEW' ELSE N'PROCEDURE' END;
         SET @id = OBJECT_ID(N'dbo.' + @nombre);
@@ -130,7 +136,7 @@ BEGIN TRY
             IF LEFT(@actual, LEN(@nombre) + 2) COLLATE Latin1_General_100_BIN2 = QUOTENAME(@nombre)
                 SET @actual = STUFF(@actual, 1, LEN(@nombre) + 2, @nombre);
             SET @firma = HASHBYTES('SHA2_256', @actual);
-            IF @firma <> @instalada AND (@original IS NULL OR @firma <> @original) AND (@iara IS NULL OR @firma <> @iara)
+            IF @firma <> @instalada AND (@original IS NULL OR @firma <> @original) AND (@alternativa IS NULL OR @firma <> @alternativa)
             BEGIN
                 SET @mensaje += N' SHA-256 observado: ' + CONVERT(varchar(64), @firma, 2);
                 THROW 52004, @mensaje, 1;
