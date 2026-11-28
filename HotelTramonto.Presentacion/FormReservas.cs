@@ -586,7 +586,19 @@ namespace HotelTramonto.Presentacion
             CambiarEncabezado("fecha_salida", "Salida");
             CambiarEncabezado("estado", "Estado");
             CambiarEncabezado("total", "Importe total");
+            CambiarEncabezado("habitaciones", "Habitación");
+            CambiarEncabezado("saldo_alojamiento", "Saldo pendiente");
+            CambiarEncabezado("saldo_servicios", "Servicios pendientes");
             CambiarEncabezado("observaciones", "Observaciones");
+
+            foreach (string nombre in new[] { "saldo_alojamiento", "saldo_servicios" })
+            {
+                if (!dgvReservas.Columns.Contains(nombre)) continue;
+                var estilo = dgvReservas.Columns[nombre].DefaultCellStyle;
+                estilo.Format = "C2";
+                estilo.FormatProvider = CultureInfo.GetCultureInfo("es-AR");
+                estilo.Alignment = DataGridViewContentAlignment.MiddleRight;
+            }
 
             // Formato del importe
             if (dgvReservas.Columns.Contains("total"))
@@ -783,6 +795,9 @@ namespace HotelTramonto.Presentacion
 
                     decimal totalServicios =
                         Convert.ToDecimal(fila["total_servicios"]);
+                    decimal pagadoServicios = Convert.ToDecimal(fila["pagado_servicios"]);
+                    decimal saldoServicios = Convert.ToDecimal(fila["saldo_servicios"]);
+                    decimal totalPendiente = Convert.ToDecimal(fila["total_pendiente"]);
 
                     CultureInfo cultura = CultureInfo.GetCultureInfo("es-AR");
 
@@ -801,6 +816,9 @@ namespace HotelTramonto.Presentacion
 
                     mensaje.AppendLine("Total servicios: " +
                         totalServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Pagado servicios: " + pagadoServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Servicios pendientes: " + saldoServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Total pendiente: " + totalPendiente.ToString("C2", cultura));
 
                     MostrarMensaje(
                         mensaje.ToString(),

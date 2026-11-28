@@ -160,6 +160,24 @@ Después de `PROCEDURE` exige la misma longitud y el mismo texto, incluidos el e
 los literales y los saltos de línea. Si ambas cabeceras son reconocidas, el índice de
 `diferenciaSegun10` cuenta desde el carácter siguiente a `PROCEDURE`.
 
+### Saldos en Gestión de reservas
+
+El paso 11 conserva los parámetros de los cuatro listados y de `sp_Reserva_ConsultarSaldo @id_reserva`.
+Los listados general, por estado (`@estado`), por fechas (`@fecha_desde`, `@fecha_hasta`) y por huésped
+(`@id_huesped`) devuelven `saldo_alojamiento` y `saldo_servicios` en cada reserva. Los primeros tres
+también devuelven `habitaciones` para la grilla de Iara. El formulario afectado es `FormReservas`.
+
+La vista `dbo.vw_Reserva_GestionConSaldos` usa los pagos aprobados de la reserva definitiva.
+El alojamiento descuenta los pagos iniciales y de saldo de alojamiento. Los servicios descuentan sus pagos
+del consumo a precio histórico, incluidos los consumos antiguos sin habitación asignada.
+Un pago que pasa a `REEMBOLSADO` deja de descontarse. Las habitaciones se agrupan por separado para
+que asignar más de una habitación conserve los importes. El detalle también devuelve el total pendiente.
+
+En el ejecutor Express, `--backup-saldos` con la ruta del respaldo Pre56 instala el paso 11 en la copia
+temporal y ejecuta las 36 regresiones más `37_SaldosGrillaYDetalle`. El caso compara los cuatro listados
+con el detalle antes del cobro, después de pagos parciales y después del reembolso.
+Para la revisión visual sobre esa misma migración, el modo es `--backup-saldos-ui`.
+
 Para el reporte histórico del respaldo Pre56, 09 también reconoce el contrato
 original con finales de línea de Windows y un CRLF adicional antes de `CREATE`
 y después de `END;`. Construye esa variante desde `@anterior` y exige igual

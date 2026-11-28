@@ -25,7 +25,7 @@ public sealed class Informe
     public int Pendientes => Pruebas.Count(p => p.Estado == "Pendiente");
 }
 
-public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = false, bool pausaUi = false)
+public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = false, bool pausaUi = false, bool saldos = false)
 {
     private readonly IdentidadCopia identidad = new(Guid.NewGuid());
     private CopiaSql Copia => new(identidad);
@@ -43,6 +43,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
     public int Ejecutar()
     {
         var casos = cicloReserva ? CasosSql.Todos.Concat(CasosSql.Ciclo).ToArray() : CasosSql.Todos;
+        if (saldos) casos = [.. casos, ("37_SaldosGrillaYDetalle", c => c.SaldosGrillaYDetalle())];
         var informe = new Informe { Ejecucion = identidad.Ejecucion, BaseTemporal = identidad.Nombre,
             Pruebas = casos.Select(c => new ResultadoCaso(c.Nombre)).ToList() };
         Directory.CreateDirectory(DirectorioInformes); // Antes de cualquier SQL.
@@ -53,9 +54,10 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
                 throw new InvalidOperationException("Solo se admite la instancia Express local autorizada en LAPTOP-5TSJJUP8.");
             if (!File.Exists(backup) || !Path.GetExtension(backup).Equals(".bak", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Falta el respaldo FULL .bak posterior a categoria y anterior a correcciones 5/6.");
+            if ((pausaUi || saldos) && !cicloReserva)
+                throw new InvalidOperationException("Los saldos y la aceptación visual requieren el recorrido completo del ciclo de reserva.");
             if (pausaUi)
             {
-                if (!cicloReserva) throw new InvalidOperationException("La aceptación visual requiere el recorrido de 36 casos.");
                 using var configuracion = HotelTramonto.Datos.ConexionBD.ObtenerConexion();
                 _ = ConfiguracionUiTemporal.Crear(identidad, configuracion); // Prerrequisito local, sin abrir SQL.
             }
@@ -67,6 +69,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
             var historicos = Historicos.Capturar(Copia);
             Console.WriteLine($"Destino ÚNICO: {identidad.Nombre}, ejecución {identidad.Ejecucion:D}.");
             Console.WriteLine("Se instalará 01 -> 02 -> 04 -> 05 SOLO en la copia temporal; --backup-ciclo agrega 07 -> 08 -> 09 -> 10.");
+            if (saldos) Console.WriteLine("Se instalará también 11_SaldosReservas en esta copia.");
             Console.WriteLine("HotelTramontoDB y HotelTramontoDB_Pruebas no se abrirán ni modificarán.");
             Console.Write("Escribí INSTALAR para autorizar la migración de esta copia: ");
             if (Console.ReadLine() != "INSTALAR")
@@ -75,6 +78,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
             foreach (string nombre in new[] { "01_Instalar.sql", "02_Verificar.sql", "04_ConcurrenciaPagos.sql", "05_VerificarConcurrencia.sql" })
                 Migrar(nombre);
             if (cicloReserva) { Migrar("07_CicloReserva.sql"); Migrar("08_VerificarCicloReserva.sql"); Migrar("09_ConsultasIntegracion.sql"); Migrar("10_VerificarConsultasIntegracion.sql"); }
+            if (saldos) Migrar("11_SaldosReservas.sql");
             try { historicos.Verificar(Copia); }
             catch { informe.Historicos = "FALLIDA: se detectó un cambio histórico"; throw; }
             informe.Etapa = $"{casos.Length} pruebas SQL";
@@ -97,7 +101,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
             if (pausaUi)
             {
                 if (!cicloReserva || informe.Fallidas != 0 || informe.Pendientes != 0)
-                    throw new InvalidOperationException("No se habilita Windows Forms sin aprobar los 36 casos.");
+                    throw new InvalidOperationException($"Para abrir Windows Forms deben aprobarse los {casos.Length} casos.");
                 historicos.Verificar(Copia);
                 informe.Etapa = "Aceptación visual local pendiente";
                 PrepararAceptacionUi();
@@ -145,7 +149,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
         string archivo = Path.Combine(DirectorioInformes, "conexion-ui.local.json");
         File.WriteAllText(archivo, json);
         static string Ps(string texto) => "'" + texto.Replace("'", "''") + "'";
-        Console.WriteLine("Los 36 casos aprobaron. Copia temporal para aceptación: " + identidad.Nombre);
+        Console.WriteLine("Todas las pruebas aprobaron. Copia temporal para aceptación: " + identidad.Nombre);
         Console.WriteLine("En OTRA terminal PowerShell, ejecutar:");
         Console.WriteLine("Set-Location " + Ps(raiz));
         Console.WriteLine("$env:HOTELTRAMONTO_CONFIG = " + Ps(archivo));
