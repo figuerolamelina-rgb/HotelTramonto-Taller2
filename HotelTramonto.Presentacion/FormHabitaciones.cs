@@ -475,6 +475,9 @@ namespace HotelTramonto.Presentacion
 
                 // Guardar los datos originales para filtrar sin consultar SQL nuevamente.
                 habitacionesOriginales = negocio.Listar();
+                // El indicador de edición pertenece al detalle, no al listado combinado.
+                if (habitacionesOriginales.Columns.Contains("estado_bloqueado"))
+                    habitacionesOriginales.Columns.Remove("estado_bloqueado");
                 habitacionesOriginales.Merge(negocio.ListarInactivas(), false, MissingSchemaAction.Error);
 
                 CargarOpcionesFiltros();

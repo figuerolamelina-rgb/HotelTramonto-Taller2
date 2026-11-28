@@ -92,6 +92,31 @@ public class PermisosHabitacionesTests
         Assert.Throws<ArgumentException>(() => negocio.ConsultarDisponibilidad(salida, entrada));
     }
 
+    [TestMethod]
+    [DataRow("DISPONIBLE")]
+    [DataRow("OCUPADA")]
+    [DataRow("OCUPADO")]
+    public void OcupacionBloqueaSoloElCambioDeEstado(string estado)
+    {
+        var datos = new HabitacionesSimuladas();
+        datos.Resultado.Rows[0]["estado"] = estado;
+        datos.Resultado.Rows[0]["estado_bloqueado"] = true;
+        var negocio = new HabitacionNegocios(datos);
+        Assert.Throws<InvalidOperationException>(() => negocio.Modificar(1, 2, 4, "101", "MANTENIMIENTO", "ADMINISTRADOR"));
+        negocio.Modificar(1, 2, 4, "101", estado, "ADMINISTRADOR");
+        CollectionAssert.AreEqual(new[] { $"modificar:1:2:4:101:{estado}" }, datos.Llamadas);
+    }
+
+    [TestMethod]
+    public void SinIndicadorDeOcupacionSeRechazaLaEscritura()
+    {
+        var datos = new HabitacionesSimuladas();
+        datos.Resultado.Columns.Remove("estado_bloqueado");
+        var negocio = new HabitacionNegocios(datos);
+        Assert.Throws<InvalidOperationException>(() => negocio.Modificar(1, 2, 1, "101", "DISPONIBLE", "ADMINISTRADOR"));
+        Assert.AreEqual(0, datos.Llamadas.Count);
+    }
+
     private sealed class HabitacionesSimuladas : IHabitacionDatos
     {
         public List<string> Llamadas { get; } = new();
@@ -101,7 +126,9 @@ public class PermisosHabitacionesTests
         {
             var tabla = new DataTable();
             tabla.Columns.Add("id_habitacion", typeof(int));
-            tabla.Rows.Add(1);
+            tabla.Columns.Add("estado", typeof(string));
+            tabla.Columns.Add("estado_bloqueado", typeof(bool));
+            tabla.Rows.Add(1, "DISPONIBLE", false);
             return tabla;
         }
         public void Insertar(int tipoHabitacion, int? piso, string numero, string estado) =>

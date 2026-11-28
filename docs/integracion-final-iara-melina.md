@@ -178,6 +178,24 @@ temporal y ejecuta las 36 regresiones más `37_SaldosGrillaYDetalle`. El caso co
 con el detalle antes del cobro, después de pagos parciales y después del reembolso.
 Para la revisión visual sobre esa misma migración, el modo es `--backup-saldos-ui`.
 
+### Edición de habitaciones ocupadas
+
+El paso 12 agrega la columna `estado_bloqueado` (bit) a `dbo.sp_Habitacion_Listar`. Vale 1 cuando
+el catálogo indica `OCUPADA` o `OCUPADO`, o cuando al menos una reserva de la habitación está en
+`CHECKIN` con `fecha_checkout` nula. La columna `estado` sigue informando el valor del catálogo.
+
+`FormModificarHabitacion` usa ese indicador para deshabilitar el selector y mostrar el motivo.
+El administrador puede editar el piso, el número o el tipo conservando el estado.
+`HabitacionNegocios.Modificar` vuelve a consultar la ocupación al guardar. La misma regla se aplica
+en `dbo.sp_Habitacion_Modificar` dentro de la transacción, incluso si el check-in ocurre después de
+abrir el formulario. El rechazo de un cambio de estado devuelve SQL 52107. El procedimiento conserva
+sus parámetros `@id_habitacion`, `@tipo_habitacion`, `@piso`, `@numero` y `@estado`.
+
+El modo `--backup-ocupacion` instala hasta el paso 12 en la copia temporal. A los 37 casos de saldos
+agrega el 38 (catálogo, varias habitaciones, edición de piso y cierre de la última estadía) y el 39
+(check-in pendiente de confirmar en otra conexión). Para revisar el formulario en esa copia,
+usá `--backup-ocupacion-ui`.
+
 Para el reporte histórico del respaldo Pre56, 09 también reconoce el contrato
 original con finales de línea de Windows y un CRLF adicional antes de `CREATE`
 y después de `END;`. Construye esa variante desde `@anterior` y exige igual

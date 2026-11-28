@@ -74,7 +74,12 @@ public class PruebasFinalesHabitacionesTests
         public DataTable Resultado { get; } = CrearTabla();
         private static DataTable CrearTabla()
         {
-            var t = new DataTable(); t.Columns.Add("id_habitacion", typeof(int)); t.Rows.Add(1); return t;
+            var t = new DataTable();
+            t.Columns.Add("id_habitacion", typeof(int));
+            t.Columns.Add("estado", typeof(string));
+            t.Columns.Add("estado_bloqueado", typeof(bool));
+            t.Rows.Add(1, "DISPONIBLE", false);
+            return t;
         }
         private void Escribir() { Escrituras++; throw new InvalidOperationException("Fallo simulado de Datos, sin SQL."); }
         private DataTable Leer() { Lecturas++; return Resultado; }
