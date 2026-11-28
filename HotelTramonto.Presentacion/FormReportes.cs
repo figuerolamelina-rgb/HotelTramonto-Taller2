@@ -35,7 +35,6 @@ namespace HotelTramonto.Presentacion
         private DataGridView dgvResumenIngresos;
         private DataGridView dgvIngresosPorMetodo;
         private DataGridView dgvIngresosPorTipo;
-        private DataGridView dgvPagosTemporales;
         private FormsPlot plotIngresos;
         private TabPage paginaGraficoIngresos;
         private Label lblEstado;
@@ -300,7 +299,6 @@ namespace HotelTramonto.Presentacion
             dgvResumenIngresos = CrearGrillaEstadisticas();
             dgvIngresosPorMetodo = CrearGrillaEstadisticas();
             dgvIngresosPorTipo = CrearGrillaEstadisticas();
-            dgvPagosTemporales = CrearGrillaEstadisticas();
 
             TabPage paginaResumenIngresos =
                 new TabPage("Resumen general");
@@ -310,9 +308,6 @@ namespace HotelTramonto.Presentacion
 
             TabPage paginaTipoPago =
                 new TabPage("Por tipo de pago");
-
-            TabPage paginaTemporales =
-                new TabPage("Reservas temporales");
 
             paginaGraficoIngresos = new TabPage("Gráfico de ingresos");
             paginaGraficoIngresos.BackColor = marfil;
@@ -327,17 +322,14 @@ namespace HotelTramonto.Presentacion
             paginaResumenIngresos.BackColor = marfil;
             paginaMetodo.BackColor = marfil;
             paginaTipoPago.BackColor = marfil;
-            paginaTemporales.BackColor = marfil;
 
             paginaResumenIngresos.Controls.Add(dgvResumenIngresos);
             paginaMetodo.Controls.Add(dgvIngresosPorMetodo);
             paginaTipoPago.Controls.Add(dgvIngresosPorTipo);
-            paginaTemporales.Controls.Add(dgvPagosTemporales);
 
             tabIngresos.TabPages.Add(paginaResumenIngresos);
             tabIngresos.TabPages.Add(paginaMetodo);
             tabIngresos.TabPages.Add(paginaTipoPago);
-            tabIngresos.TabPages.Add(paginaTemporales);
             tabIngresos.TabPages.Add(paginaGraficoIngresos);
 
             // Panel inferior.
@@ -1027,27 +1019,28 @@ namespace HotelTramonto.Presentacion
                     return;
                 }
 
-                // Reporte de ingresos: mostrar los cuatro resultados.
+
+                // Reporte de ingresos: mostrar los tres resultados.
                 if (cmbReporte.SelectedIndex == 1)
                 {
                     DataSet datos = negocio.ObtenerIngresos(desde, hasta);
 
-                    if (datos.Tables.Count < 4)
+                    if (datos.Tables.Count < 3)
                     {
                         throw new InvalidOperationException(
-                            "El procedimiento no devolvió los cuatro resultados esperados.");
+                            "El procedimiento no devolvió los tres resultados esperados.");
                     }
+
                     dgvResumenIngresos.DataSource = datos.Tables[0];
                     dgvIngresosPorMetodo.DataSource = datos.Tables[1];
                     dgvIngresosPorTipo.DataSource = datos.Tables[2];
-                    dgvPagosTemporales.DataSource = datos.Tables[3];
+
                     MostrarGraficoIngresos(datos.Tables[1]);
 
                     ConfigurarEncabezados(dgvResumenIngresos);
                     ConfigurarEncabezados(dgvIngresosPorMetodo);
                     ConfigurarEncabezados(dgvIngresosPorTipo);
-                    ConfigurarEncabezados(dgvPagosTemporales);
-                    
+
                     tabReporteSimple.Visible = false;
                     tabEstadisticas.Visible = false;
                     tabIngresos.Visible = true;
@@ -1058,14 +1051,12 @@ namespace HotelTramonto.Presentacion
                         $"Reporte: {cmbReporte.SelectedItem} | " +
                         $"Resumen: {datos.Tables[0].Rows.Count} | " +
                         $"Métodos: {datos.Tables[1].Rows.Count} | " +
-                        $"Tipos: {datos.Tables[2].Rows.Count} | " +
-                        $"Temporales: {datos.Tables[3].Rows.Count}";
+                        $"Tipos: {datos.Tables[2].Rows.Count}";
 
                     int registros =
                         datos.Tables[0].Rows.Count +
                         datos.Tables[1].Rows.Count +
-                        datos.Tables[2].Rows.Count +
-                        datos.Tables[3].Rows.Count;
+                        datos.Tables[2].Rows.Count;
 
                     if (registros == 0)
                     {
@@ -1076,6 +1067,7 @@ namespace HotelTramonto.Presentacion
 
                     return;
                 }
+
                 // Estadísticas de reservas: mostrar las tres tablas.
                 if (cmbReporte.SelectedIndex == 2)
                 {
