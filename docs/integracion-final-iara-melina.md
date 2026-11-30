@@ -196,6 +196,23 @@ agrega el 38 (catálogo, varias habitaciones, edición de piso y cierre de la ú
 (check-in pendiente de confirmar en otra conexión). Para revisar el formulario en esa copia,
 usá `--backup-ocupacion-ui`.
 
+### Consumos después del check-out
+
+Desde Pagos, **Ver consumos** mantiene accesible el historial de la reserva. En
+`FormRegistrarConsumos`, **Agregar consumo** requiere una estadía con `estado = 'CHECKIN'` y
+`fecha_checkout IS NULL`. Negocios usa `sp_Habitacion_ListarConReservaCheckIn` para verificar
+la reserva al iniciar un consumo nuevo. Si el check-out se confirma mientras está abierto el formulario,
+la pantalla informa el rechazo, deshabilita el alta y conserva el historial.
+
+Una solicitud pendiente del diario se recupera con su identificador original. Bajo el bloqueo de
+la reserva, `sp_DetalleServicio_Insertar` puede reconocer un cargo previo y rechaza un cargo nuevo
+con SQL 51315 después del cierre. Se mantienen los procedimientos, parámetros y permisos instalados.
+
+Las pruebas de `ServiciosHabitacionTests` cubren el cierre entre selección y registro y la recuperación
+del diario sin SQL. En la copia temporal, el recorrido de 39 casos (`--backup-ocupacion`) comprueba
+también una reserva con fecha de cierre y un reintento posterior al check-out (casos 04 y 05).
+El caso 09 enfrenta el consumo y el cierre desde dos conexiones.
+
 Para el reporte histórico del respaldo Pre56, 09 también reconoce el contrato
 original con finales de línea de Windows y un CRLF adicional antes de `CREATE`
 y después de `END;`. Construye esa variante desde `@anterior` y exige igual

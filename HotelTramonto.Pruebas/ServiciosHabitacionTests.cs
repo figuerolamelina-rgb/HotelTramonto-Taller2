@@ -10,6 +10,14 @@ public class ServiciosHabitacionTests
     private sealed class Datos : IDetalleServicioDatos
     {
         public readonly List<(int servicio, int reserva, int cantidad, decimal precio, int habitacion, Guid operacion)> Solicitudes = [];
+        public int? ReservaConCheckIn;
+        public List<int> ConsultasEstadia { get; } = [];
+        public bool TieneEstadiaAbierta(int idReserva)
+        {
+            ConsultasEstadia.Add(idReserva);
+            return ReservaConCheckIn == idReserva;
+        }
+
         public int? Filtro;
         public DataTable Tabla = new();
         public void Insertar(int servicio, int reserva, int cantidad, decimal precio, int habitacion, Guid operacion)
@@ -19,6 +27,66 @@ public class ServiciosHabitacionTests
             Filtro = habitacion;
             return Tabla;
         }
+    }
+
+    private readonly string carpeta = Path.Combine(Path.GetTempPath(), "tramonto-consumos-" + Guid.NewGuid());
+
+    [TestCleanup]
+    public void LimpiarDiario()
+    {
+        if (Directory.Exists(carpeta)) Directory.Delete(carpeta, recursive: true);
+    }
+
+    [TestMethod]
+    public void CheckOutMientrasEstaAbiertoElFormulario_RechazaAntesDeCrearElCargo()
+    {
+        var datos = new Datos { ReservaConCheckIn = 3 };
+        var negocio = new DetalleServicioNegocios(datos, "RECEPCIONISTA");
+        var diario = new DiarioOperaciones(carpeta);
+        var solicitud = new SolicitudConsumo(2, 3, 4, 25.50m, 5);
+        Assert.IsTrue(negocio.AdmiteConsumos(3));
+        datos.ReservaConCheckIn = 4; // Hay otra estadía abierta, pero la seleccionada ya cerró.
+        Assert.ThrowsExactly<EstadiaSinCheckInAbiertoException>(() => negocio.Registrar(diario, solicitud));
+        CollectionAssert.AreEqual(new[] { 3, 3 }, datos.ConsultasEstadia);
+        Assert.AreEqual(0, datos.Solicitudes.Count);
+        Assert.IsNull(diario.Leer<SolicitudConsumo>("consumo:3"));
+        Assert.AreSame(datos.Tabla, negocio.ListarPorReserva(3));
+    }
+
+    [TestMethod]
+    public void RecuperarDespuesDelCheckOut_ConservaElMismoIdYRechazaUnSegundoCargo()
+    {
+        var datos = new Datos { ReservaConCheckIn = 3 };
+        var negocio = new DetalleServicioNegocios(datos, "ADMINISTRADOR");
+        var solicitud = new SolicitudConsumo(2, 3, 4, 25.50m, 5);
+        var primero = negocio.Registrar(new DiarioOperaciones(carpeta), solicitud);
+        // SQL contestó, pero el cliente cerró antes de confirmar el diario.
+        datos.ReservaConCheckIn = null;
+        var diario = new DiarioOperaciones(carpeta);
+        Assert.ThrowsExactly<InvalidOperationException>(() => negocio.Registrar(diario, solicitud with { Cantidad = 10 }));
+        var recuperado = negocio.Registrar(diario, solicitud);
+        Assert.AreEqual(primero.Id, recuperado.Id);
+        Assert.AreEqual(datos.Solicitudes[0], datos.Solicitudes[1]);
+        CollectionAssert.AreEqual(new[] { 3 }, datos.ConsultasEstadia);
+        diario.Confirmar("consumo:3", recuperado.Id);
+        Assert.ThrowsExactly<EstadiaSinCheckInAbiertoException>(() => negocio.Registrar(diario, solicitud));
+        Assert.AreEqual(2, datos.Solicitudes.Count);
+    }
+
+    [TestMethod]
+    public void SinPermisoODatosInvalidos_NoConsultaLaEstadiaNiCreaUnaSolicitud()
+    {
+        var datos = new Datos();
+        var diario = new DiarioOperaciones(carpeta);
+        var solicitud = new SolicitudConsumo(2, 3, 1, 25.50m, 5);
+        var gerente = new DetalleServicioNegocios(datos, "GERENTE");
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() => gerente.AdmiteConsumos(3));
+        Assert.ThrowsExactly<UnauthorizedAccessException>(() => gerente.Registrar(diario, solicitud));
+        Assert.ThrowsExactly<ArgumentException>(() =>
+            new DetalleServicioNegocios(datos, "RECEPCIONISTA").Registrar(diario, solicitud with { Cantidad = 0 }));
+        Assert.AreEqual(0, datos.ConsultasEstadia.Count);
+        Assert.AreEqual(0, datos.Solicitudes.Count);
+        Assert.IsNull(diario.Leer<SolicitudConsumo>("consumo:3"));
     }
 
     [TestMethod]

@@ -154,6 +154,11 @@ public sealed partial class CasosSql : IDisposable
     {
         foreach (string estado in new[] { "CONFIRMADA", "CANCELADA", "FINALIZADA" })
         { int r = Reserva(estado, 1); Error(51315, () => Consumir(r: r)); }
+
+        int conCierre = Reserva("CHECKIN", 1);
+        Sql.Ejecutar(db, "UPDATE dbo.Reservas SET fecha_checkout=GETDATE() WHERE id_reserva=@p0", conCierre);
+        Error(51315, () => Consumir(r: conCierre));
+        Exigir(Convert.ToInt32(Sql.Escalar(db, "SELECT COUNT(*) FROM dbo.DetalleServicios WHERE id_reserva=@p0", conCierre)) == 0);
     }
     private void ReintentoConsumo()
     {
@@ -161,7 +166,13 @@ public sealed partial class CasosSql : IDisposable
         Sql.Ejecutar(db, "UPDATE dbo.Servicios SET precio=30 WHERE id_servicio=@p0", servicio);
         Consumir(operacion: op); Error(51314, () => Consumir(cantidad: 2, operacion: op));
         Exigir(Totales() == (25.50m, 0m));
-        Exigir(Convert.ToInt32(Sql.Escalar(db, "SELECT COUNT(*) FROM dbo.DetalleServicios WHERE id_operacion=@p0", op)) == 1);
+        Pagar();
+        Cerrar();
+        Consumir(operacion: op);
+        Error(51314, () => Consumir(cantidad: 2, operacion: op));
+        Error(51315, () => Consumir(precio: 30m));
+        Exigir(Totales() == (25.50m, 25.50m));
+        Exigir(Convert.ToInt32(Sql.Escalar(db, "SELECT COUNT(*) FROM dbo.DetalleServicios WHERE id_reserva=@p0", reserva)) == 1);
     }
     private void Historico()
     {

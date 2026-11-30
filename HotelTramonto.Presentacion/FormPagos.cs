@@ -209,10 +209,10 @@ namespace HotelTramonto.Presentacion
             btnRegistrarServicios.Size = new Size(175, 40);
             btnRegistrarServicios.Click += btnRegistrarServicios_Click;
 
-            // Botón Agregar consumo
+            // El historial también se puede consultar después del check-out.
             EstilizarBotonPago(
                 btnAgregarConsumo,
-                "Agregar consumo",
+                "Ver consumos",
                 dorado);
 
             btnAgregarConsumo.ForeColor = marron;

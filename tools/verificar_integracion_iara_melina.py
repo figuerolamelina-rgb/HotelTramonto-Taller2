@@ -54,7 +54,51 @@ class IntegracionIaraMelina(unittest.TestCase):
         self.assertIn('ListarConReservaCheckIn(rolOperacion)', source)
         self.assertIn('Convert.ToInt32(fila["id_reserva"])', source)
         self.assertIn('EjecutarConsumo(consumoPendiente)', source)
-        self.assertIn('contexto.Id', source)
+        self.assertIn('detalleNegocio.Registrar(diario, solicitud)', source)
+        negocio = (ROOT / 'HotelTramonto.Negocios/DetalleServicioNegocios.cs').read_text()
+        self.assertIn('contexto => Enviar(solicitud, contexto.Id)', negocio)
+
+    def test_consulta_de_estadias_y_escritor_coinciden_tras_el_cierre(self):
+        lector = (SQL / '09_ConsultasIntegracion.sql').read_text()
+        escritor = (SQL / '04_ConcurrenciaPagos.sql').read_text()
+        def modulo(script, nombre):
+            cuerpo = re.search(r"PROCEDURE dbo\." + nombre + r"\b((?:''|[^'])*)'", script)[1]
+            return cuerpo.replace("''", "'").replace('dbo.', '')
+
+        selector = re.search(r'SELECT .*?;', modulo(lector, 'sp_Habitacion_ListarConReservaCheckIn'), re.S)[0]
+        insertar = modulo(escritor, 'sp_DetalleServicio_Insertar')
+        guarda = re.search(r'IF NOT EXISTS \((SELECT 1 FROM Reservas WHERE .*?)\)\s+THROW 51315', insertar)[1]
+        db = sqlite3.connect(':memory:')
+        self.addCleanup(db.close)
+        db.executescript("""
+            CREATE TABLE Reservas(id_reserva, id_huesped, estado, fecha_checkout);
+            CREATE TABLE DetalleReservas(id_reserva, id_habitacion);
+            CREATE TABLE Habitaciones(id_habitacion, numero, piso);
+            CREATE TABLE Huespedes(id_huesped, nombre, apellido);
+            INSERT INTO Reservas VALUES (1,1,'CHECKIN',NULL),(2,1,'CHECKIN',NULL);
+            INSERT INTO DetalleReservas VALUES (1,1),(2,1);
+            INSERT INTO Habitaciones VALUES (1,'101',1);
+            INSERT INTO Huespedes VALUES (1,'Ana','López');
+        """)
+        for estado, cierre, admite in [('CHECKIN', None, True), ('CHECKIN', 1, False),
+                                     ('FINALIZADA', 1, False), ('CHECKOUT', None, False), ('CONFIRMADA', None, False)]:
+            with self.subTest(estado=estado, cierre=cierre):
+                db.execute("UPDATE Reservas SET estado=?, fecha_checkout=? WHERE id_reserva=1", (estado, cierre))
+                reservas = {fila[0] for fila in db.execute(selector)}
+                self.assertIn(2, reservas)
+                self.assertEqual(admite, 1 in reservas)
+                self.assertEqual(admite, db.execute(guarda, {'id_reserva': 1}).fetchone() is not None)
+
+    def test_rechazo_por_cierre_deshabilita_el_alta_y_conserva_historial(self):
+        form = (ROOT / 'HotelTramonto.Presentacion/FormRegistrarConsumos.cs').read_text()
+        envio = body(form, 'EjecutarConsumo')
+        for motivo in ('EstadiaSinCheckInAbiertoException', 'ex.Number == 51315'):
+            self.assertRegex(envio, re.escape(motivo) + r'\)\s*\{\s*MostrarEstadiaCerrada\(\);')
+        cierre = body(form, 'MostrarEstadiaCerrada')
+        for paso in ('admiteConsumos = false', 'consumoPendiente = null', 'CargarConsumos()'):
+            self.assertIn(paso, cierre)
+        self.assertIn('finally { btnAgregar.Enabled = consumoPendiente != null || admiteConsumos; }', envio)
+        self.assertIn('detalleNegocio.AdmiteConsumos(idReserva)', body(form, 'ActualizarEstadia'))
 
     def test_incremento_sql_no_inventa_fechas_ni_reemplaza_escritores(self):
         source = (SQL / '09_ConsultasIntegracion.sql').read_text()

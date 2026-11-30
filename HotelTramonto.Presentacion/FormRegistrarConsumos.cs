@@ -14,6 +14,7 @@ namespace HotelTramonto.Presentacion
         private int idReserva;
         private readonly bool seleccionGlobal;
         private bool cargandoHabitaciones;
+        private bool admiteConsumos;
         private SolicitudConsumo? consumoPendiente;
 
         private readonly ServicioNegocios servicioNegocio =
@@ -169,8 +170,8 @@ namespace HotelTramonto.Presentacion
                 if (seleccionGlobal)
                 {
                     idReserva = cmbHabitacion.SelectedItem is DataRowView fila ? Convert.ToInt32(fila["id_reserva"]) : 0;
-                    lblReserva.Text = idReserva > 0 ? "Reserva N.º: " + idReserva : "Seleccioná una habitación con check-in";
-                    btnAgregar.Enabled = idReserva > 0;
+                    consumoPendiente = null;
+                    ActualizarEstadia();
                     CargarConsumos();
                     if (idReserva > 0) ReanudarConsumo();
                 }
@@ -270,11 +271,7 @@ namespace HotelTramonto.Presentacion
                 cmbHabitacion.ValueMember = "id_habitacion";
                 cmbHabitacion.DataSource = habitaciones;
                 cmbHabitacion.SelectedIndex = -1;
-                if (seleccionGlobal)
-                {
-                    lblReserva.Text = "Seleccioná una habitación con check-in";
-                    btnAgregar.Enabled = false;
-                }
+                ActualizarEstadia();
             }
             catch (Exception)
             {
@@ -283,6 +280,29 @@ namespace HotelTramonto.Presentacion
                     "No se pudieron consultar las habitaciones de la reserva.", true);
             }
             finally { cargandoHabitaciones = false; }
+        }
+
+        private void ActualizarEstadia()
+        {
+            admiteConsumos = false;
+            if (idReserva <= 0)
+                lblReserva.Text = cmbHabitacion.Items.Count == 0
+                    ? "No hay habitaciones con check-in abierto."
+                    : "Seleccioná una habitación con check-in abierto.";
+            else
+            {
+                try
+                {
+                    admiteConsumos = detalleNegocio.AdmiteConsumos(idReserva);
+                    lblReserva.Text = admiteConsumos ? $"Reserva N.º {idReserva}"
+                        : $"Reserva N.º {idReserva} — {EstadiaSinCheckInAbiertoException.Motivo}";
+                }
+                catch (Exception ex)
+                {
+                    lblReserva.Text = $"Reserva N.º {idReserva} — No se pudo verificar el check-in. Referencia: {RegistroErrores.Registrar(ex)}";
+                }
+            }
+            btnAgregar.Enabled = admiteConsumos || consumoPendiente != null;
         }
 
         private void BloquearSolicitud(bool bloquear)
@@ -486,15 +506,21 @@ namespace HotelTramonto.Presentacion
                 precioSeleccionado, idHabitacion));
         }
 
-        private string ClaveConsumo => "consumo:" + idReserva;
+        private string ClaveConsumo => DetalleServicioNegocios.ClaveConsumo(idReserva);
 
         private void ReanudarConsumo()
         {
             try
             {
                 var solicitud = DiarioOperaciones.Actual().Leer<SolicitudConsumo>(ClaveConsumo);
+                if (solicitud != null && solicitud.IdReserva != idReserva)
+                    throw new InvalidOperationException("El diario corresponde a otra reserva.");
                 consumoPendiente = solicitud;
-                if (solicitud != null) BloquearSolicitud(true);
+                if (solicitud != null)
+                {
+                    BloquearSolicitud(true);
+                    btnAgregar.Enabled = true;
+                }
                 if (solicitud != null && MostrarConfirmacion("Consumo pendiente",
                     $"¿Reanudar consumo guardado de habitación #{solicitud.IdHabitacion}, servicio #{solicitud.IdServicio}, " +
                     $"cantidad {solicitud.Cantidad}, precio {solicitud.Precio:C2}?"))
@@ -502,6 +528,7 @@ namespace HotelTramonto.Presentacion
             }
             catch (Exception)
             {
+                btnAgregar.Enabled = false;
                 MostrarMensaje("Operación pendiente", "No se pudo recuperar el consumo. Conservá el diario para revisión.", true);
             }
         }
@@ -514,12 +541,7 @@ namespace HotelTramonto.Presentacion
             try
             {
                 var diario = DiarioOperaciones.Actual();
-                var resultado = diario.Ejecutar(ClaveConsumo, solicitud, contexto =>
-                {
-                    detalleNegocio.Insertar(solicitud.IdServicio, solicitud.IdReserva, solicitud.Cantidad,
-                        solicitud.Precio, solicitud.IdHabitacion, contexto.Id);
-                    return true;
-                });
+                var resultado = detalleNegocio.Registrar(diario, solicitud);
                 MostrarMensaje("Consumo registrado", "El consumo se registró correctamente.");
                 diario.Confirmar(ClaveConsumo, resultado.Id);
                 consumoPendiente = null;
@@ -527,6 +549,15 @@ namespace HotelTramonto.Presentacion
                 nudCantidad.Value = 1;
                 CargarConsumos();
                 ActualizarSubtotal();
+                ActualizarEstadia();
+            }
+            catch (EstadiaSinCheckInAbiertoException)
+            {
+                MostrarEstadiaCerrada();
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number == 51315)
+            {
+                MostrarEstadiaCerrada();
             }
             catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number >= 51313 && ex.Number <= 51318)
             {
@@ -535,12 +566,36 @@ namespace HotelTramonto.Presentacion
                 CargarProductos();
                 MostrarMensaje("Consumo rechazado", HotelTramonto.Datos.ErroresOperacionSql.Mensaje(ex.Number), true);
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                MostrarMensaje("Resultado no confirmado",
-                    "Reabrí esta reserva para recuperar la misma operación pendiente. No ingreses otra solicitud del consumo.", true);
+                // Una consulta fallida antes del alta puede no haber creado una entrada en el diario.
+                try { consumoPendiente = DiarioOperaciones.Actual().Leer<SolicitudConsumo>(ClaveConsumo); }
+                catch (Exception lectura)
+                {
+                    RegistroErrores.Registrar(lectura);
+                    // Conservar la solicitud original hasta poder verificar el diario.
+                }
+                if (consumoPendiente == null)
+                {
+                    BloquearSolicitud(false);
+                    ActualizarEstadia();
+                    MostrarMensaje("Revisá el historial", "El diario no tiene un consumo pendiente. " + RegistroErrores.Mensaje(ex), true);
+                }
+                else
+                    MostrarMensaje("Resultado no confirmado",
+                        "Reabrí esta reserva para recuperar la misma operación pendiente. No ingreses otra solicitud del consumo.", true);
             }
-            finally { btnAgregar.Enabled = true; }
+            finally { btnAgregar.Enabled = consumoPendiente != null || admiteConsumos; }
+        }
+
+        private void MostrarEstadiaCerrada()
+        {
+            admiteConsumos = false;
+            consumoPendiente = null;
+            BloquearSolicitud(false);
+            lblReserva.Text = $"Reserva N.º {idReserva} — {EstadiaSinCheckInAbiertoException.Motivo}";
+            MostrarMensaje("Consumo rechazado", EstadiaSinCheckInAbiertoException.Motivo, true);
+            CargarConsumos();
         }
 
         private void CargarConsumos()

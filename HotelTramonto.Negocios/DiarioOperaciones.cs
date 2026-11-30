@@ -93,16 +93,21 @@ public sealed class DiarioOperaciones
             ?? throw new InvalidOperationException("Solicitud pendiente inválida.");
     }
 
-    public Resultado<R> Ejecutar<T, R>(string clave, T solicitud, Func<Contexto, R> ejecutar)
+    public Resultado<R> Ejecutar<T, R>(string clave, T solicitud, Func<Contexto, R> ejecutar, Action? validarNueva = null)
     {
         using var bloqueo = Bloquear(clave);
         string json = JsonSerializer.Serialize(solicitud);
-        Registro registro = LeerRegistro(clave) ?? new Registro(Guid.NewGuid(), json, null);
+        Registro? registro = LeerRegistro(clave);
+        if (registro is null)
+        {
+            validarNueva?.Invoke();
+            registro = new Registro(Guid.NewGuid(), json, null);
+        }
         if (registro.Id == Guid.Empty)
             throw new InvalidOperationException("Diario sin identificador válido; requiere conciliación.");
         if (registro.Solicitud != json)
             throw new InvalidOperationException("Existe una solicitud pendiente diferente. Reanudala antes de iniciar otra.");
-        Guardar(clave, registro); // Obligatorio ANTES de cualquier llamada SQL.
+        Guardar(clave, registro); // Persistir el identificador antes de cualquier escritura SQL.
         var contexto = new Contexto(registro, referencia =>
         {
             registro = registro with { Referencia = referencia, CreacionIniciada = false };

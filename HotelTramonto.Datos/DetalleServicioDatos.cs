@@ -5,6 +5,12 @@ namespace HotelTramonto.Datos
 {
     public class DetalleServicioDatos : IDetalleServicioDatos
     {
+        public bool TieneEstadiaAbierta(int idReserva)
+        {
+            var habitaciones = new HabitacionDatos().ListarConReservaCheckIn();
+            return habitaciones.AsEnumerable().Any(fila => fila.Field<int>("id_reserva") == idReserva);
+        }
+
         public void Insertar(
             int idServicios,
             int idReserva,
