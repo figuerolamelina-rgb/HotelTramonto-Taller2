@@ -213,6 +213,16 @@ del diario sin SQL. En la copia temporal, el recorrido de 39 casos (`--backup-oc
 también una reserva con fecha de cierre y un reintento posterior al check-out (casos 04 y 05).
 El caso 09 enfrenta el consumo y el cierre desde dos conexiones.
 
+En el equipo de Melina, ejecutá este comando desde la raíz del worktree para usar el respaldo
+Pre56 ubicado en la carpeta Backup de SQL Express y revisar el formulario después de los 39 casos.
+
+```powershell
+dotnet run --project tests/HotelTramonto.VerificacionSql -- --consumos
+```
+
+Cuando el verificador muestre el nombre de la copia temporal y pida autorización, escribí
+`INSTALAR`. Mantené abierta esa terminal durante la revisión visual.
+
 Para el reporte histórico del respaldo Pre56, 09 también reconoce el contrato
 original con finales de línea de Windows y un CRLF adicional antes de `CREATE`
 y después de `END;`. Construye esa variante desde `@anterior` y exige igual

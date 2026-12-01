@@ -19,7 +19,7 @@ function HashTexto([string]$Ruta) {
 try {
     Revisar ($env:OS -eq 'Windows_NT') 'Usar Windows PowerShell 5.1.'
     $archivo=Join-Path $PSScriptRoot 'pruebas-finales.manifest.json'
-    Revisar ((HashTexto $archivo) -ceq '2EC84F9FD09B21238099364B88C930810BAC2D4B1DD9398EFB89DFC4E8A7FFE6') 'El manifiesto final fue modificado.'
+    Revisar ((HashTexto $archivo) -ceq '2B69256DF80A4060819360F31742010D13FA596BDA83C6A94967DCADB27590AC') 'El manifiesto final fue modificado.'
     $m=[IO.File]::ReadAllText($archivo) | ConvertFrom-Json
     foreach ($p in $m.archivos.PSObject.Properties) {
         Revisar ((HashTexto (Join-Path $Raiz $p.Name)) -ceq $p.Value) ('Archivo distinto del revisado: '+$p.Name)

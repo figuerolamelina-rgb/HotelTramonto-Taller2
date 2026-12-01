@@ -10,6 +10,9 @@ public static class ConfiguracionUiTemporal
     {
         IdentidadCopia.ExigirNueva(copia.Ejecucion);
         var actual = new SqlConnectionStringBuilder(configuracionActual.ConnectionString);
+        // Resolver el alias local antes de exigir la misma instancia autorizada.
+        if (actual.DataSource.Equals(@".\SQLEXPRESS", StringComparison.OrdinalIgnoreCase))
+            actual.DataSource = Environment.MachineName + @"\SQLEXPRESS";
         if (!actual.IntegratedSecurity ||
             !actual.DataSource.Equals(IdentidadCopia.Servidor, StringComparison.OrdinalIgnoreCase) ||
             !actual.InitialCatalog.Equals("HotelTramontoDB_Pruebas", StringComparison.Ordinal))
