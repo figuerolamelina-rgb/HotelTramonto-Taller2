@@ -11,6 +11,7 @@ namespace HotelTramonto.Presentacion
     {
         private readonly int idHabitacion;
         private readonly string rolUsuario;
+        private readonly Label lblMotivoEstado = new Label();
 
         private readonly Color marron = Color.FromArgb(74, 48, 39);
         private readonly Color marronClaro = Color.FromArgb(91, 62, 49);
@@ -151,6 +152,11 @@ namespace HotelTramonto.Presentacion
 
                 panelDatos.Controls.Add(campos[i]);
             }
+
+            lblMotivoEstado.Location = new Point(25, 244);
+            lblMotivoEstado.Size = new Size(450, 46);
+            lblMotivoEstado.ForeColor = marron;
+            panelDatos.Controls.Add(lblMotivoEstado);
 
             txtPiso.BorderStyle = BorderStyle.FixedSingle;
             txtNumero.BorderStyle = BorderStyle.FixedSingle;
@@ -357,11 +363,17 @@ namespace HotelTramonto.Presentacion
                 txtNumero.Text =
                     habitacion["numero"].ToString();
 
-                cmbEstado.SelectedItem =
-                    habitacion["estado"].ToString();
+                string estado = habitacion.Field<string>("estado")!.Trim();
+                if (!cmbEstado.Items.Contains(estado))
+                    cmbEstado.Items.Add(estado);
+                cmbEstado.SelectedItem = estado;
+                bool bloqueado = HabitacionNegocios.EstadoBloqueado(habitacion);
+                cmbEstado.Enabled = !bloqueado;
+                lblMotivoEstado.Text = bloqueado ? HabitacionNegocios.MotivoEstadoBloqueado : string.Empty;
             }
             catch (Exception ex)
             {
+                btnGuardarCambios.Enabled = false;
                 MostrarMensaje(
                     "Error al cargar la habitación",
                     "No se pudieron cargar los datos de la habitación.\n\nDetalle: "
