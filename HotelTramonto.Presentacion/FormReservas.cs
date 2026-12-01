@@ -163,8 +163,22 @@ namespace HotelTramonto.Presentacion
             btnCheckOut.Location = new Point(180, 290);
             btnCheckOut.Size = new Size(130, 40);
 
+            var btnDeshacerCheckIn = new Button();
+
+            EstilizarBotonReserva(
+                btnDeshacerCheckIn,
+                "Deshacer Check-in",
+                Color.FromArgb(160, 75, 65));
+
+            btnDeshacerCheckIn.Location = new Point(325, 290);
+            btnDeshacerCheckIn.Size = new Size(180, 40);
+
+            btnDeshacerCheckIn.Click += btnDeshacerCheckIn_Click;
+
+            Controls.Add(btnDeshacerCheckIn);
+
             EstilizarBotonReserva(btnConsultarSaldo, "Consultar saldo", marronClaro);
-            btnConsultarSaldo.Location = new Point(325, 290);
+            btnConsultarSaldo.Location = new Point(520, 290);
             btnConsultarSaldo.Size = new Size(155, 40);
 
             // TABLA DE RESERVAS
@@ -871,6 +885,75 @@ namespace HotelTramonto.Presentacion
                 MostrarMensaje(
                     "Error al registrar el check-in:\n" + RegistroErrores.Mensaje(ex),
                     "Error de check-in",
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void btnDeshacerCheckIn_Click(object sender, EventArgs e)
+        {
+            if (dgvReservas.CurrentRow == null ||
+                dgvReservas.CurrentRow.IsNewRow)
+            {
+                MostrarMensaje(
+                    "Seleccione una reserva.",
+                    "Reserva no seleccionada",
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                int idReserva = Convert.ToInt32(
+                    dgvReservas.CurrentRow.Cells["id_reserva"].Value);
+
+                string? estado = Convert.ToString(
+                    dgvReservas.CurrentRow.Cells["estado"].Value);
+
+                if (estado != "CHECKIN")
+                {
+                    MostrarMensaje(
+                        "Solo se puede deshacer el check-in de una reserva que esté en estado CHECKIN.",
+                        "Operación no permitida",
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                DialogResult confirmacion = MostrarConfirmacion(
+                    "¿Está seguro de que desea deshacer el check-in de la reserva N° "
+                    + idReserva + "?\n\nLa reserva volverá al estado CONFIRMADA.",
+                    "Confirmar deshacer check-in");
+
+                if (confirmacion != DialogResult.Yes)
+                    return;
+
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
+
+                negocio.DeshacerCheckIn(idReserva);
+
+                MostrarMensaje(
+                    "El check-in de la reserva N° " + idReserva +
+                    " se deshizo correctamente.\nLa reserva volvió al estado CONFIRMADA.",
+                    "Check-in deshecho");
+
+                CargarReservas();
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is >= 50040 and <= 50043)
+            {
+                string motivo = ex.Number switch
+                {
+                    50040 => "La reserva seleccionada ya no existe.",
+                    50041 => "La reserva ya no está en estado CHECKIN.",
+                    50042 => "La reserva ya tiene fecha de check-out.",
+                    _ => "La reserva tiene consumos registrados."
+                };
+                MostrarMensaje(motivo, "No se pudo deshacer el check-in", MessageBoxIcon.Warning);
+                CargarReservas();
+            }
+            catch (Exception ex)
+            {
+                MostrarMensaje(
+                    "No se pudo deshacer el check-in:\n" + RegistroErrores.Mensaje(ex),
+                    "Error al deshacer check-in",
                     MessageBoxIcon.Error);
             }
         }

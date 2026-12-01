@@ -78,6 +78,7 @@ INSERT INTO @Procedimientos VALUES
     (N'sp_ReservaTemporal_ListarPendientes'),
     (N'sp_Reserva_Cancelar'),
     (N'sp_Reserva_CheckIn'),
+    (N'sp_Reserva_DeshacerCheckIn'),
     (N'sp_Reserva_CheckOut'),
     (N'sp_Reserva_ConsultarSaldo'),
     (N'sp_Reserva_Listar'),

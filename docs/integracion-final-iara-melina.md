@@ -73,7 +73,7 @@ También se conservan los mensajes de rechazo frente a resultado incierto, el di
 
 Datos: `HabitacionDatos`, `IHabitacionDatos`, `PagoDatos`, `IComprobantePagoDatos`; la vía alternativa sin GUID de `ReservaDatos` no se usa. Negocios: políticas existentes y las adaptaciones de habitaciones, huéspedes, pagos/reservas; nuevos `SeleccionReservaPagos`, `FiltrosHabitaciones`, `DetalleHistorialHuesped` y `ComprobantePagoNegocios`.
 
-Presentación: menú, Habitaciones, Huéspedes, `FormHistorialHuespedes`, Nueva reserva, Pagos, Consumos, Servicios, Reservas, Reportes, formateador común y generador PDF. Se conservan las pestañas de ingresos (cuatro resultados) y estadísticas (tres resultados). Los filtros de estado de habitación reflejan el catálogo; el selector de consumo se basa en la reserva con check-in, sin confundir ambos estados.
+Presentación: menú, Habitaciones, Huéspedes, `FormHistorialHuespedes`, Nueva reserva, Pagos, Consumos, Servicios, Reservas, Reportes, formateador común y generador PDF. Reportes muestra el resumen de ingresos, los importes por método y por tipo, y las estadísticas de reservas. La consulta de ingresos sigue devolviendo el cuarto resultado histórico. Los filtros de estado de habitación reflejan el catálogo; el selector de consumo se basa en la reserva con check-in, sin confundir ambos estados.
 
 Pruebas/operación: `IntegracionIaraMelinaTests`, `ConfiguracionUiTemporalTests`, adaptación de los dobles de habitaciones, `ConfiguracionUiTemporal` y el modo opcional del ejecutor. Se actualizaron los manifiestos de integridad para los archivos revisados, manteniendo los filtros de pruebas seguras, los 60 procedimientos de C2 y los 64 contratos actuales en la propuesta separada de permisos.
 
@@ -103,7 +103,7 @@ En la base de pruebas ya migrada, lo pendiente para revisión DBA es:
 
 **No reinstalar 01/04, categoria ni el monolítico en la base permanente ya migrada.** La tarea solo preparó estos archivos. Antes de cualquier despliegue futuro: revisión DBA, clientes detenidos, transacciones/conexiones comprobadas, FULL COPY_ONLY en archivo nuevo, RESTORE VERIFYONLY y ensayo de restauración, más copia privada de definiciones/firmas/permisos. No sobrescribir respaldos anteriores. Los scripts guardan las definiciones previas en su salida para revisión y hacen rollback atómico ante error; no hay downgrade automático a escritores inseguros.
 
-La propuesta `acceso-operativo/00_Diagnostico → 01_Instalar → 02_Verificar` ahora contempla las 64 rutas, incluidas las dos consultas nuevas; continúa sin instalarse. No se alteraron los scripts antiguos bloqueados de permisos C2. El usuario Windows sysadmin/db_owner **no** valida privilegios mínimos. Con una identidad técnica compartida SQL no distingue empleados funcionales; los controles de rol del cliente no son un límite frente a un cliente modificado. La separación fuerte requiere identidades individuales/grupos o un servicio autenticado que autorice cada sesión. Es una decisión de arquitectura pendiente, no una solución supuesta por esta integración.
+La propuesta `acceso-operativo/00_Diagnostico → 01_Instalar → 02_Verificar` ahora contempla las 65 rutas, incluidas las dos consultas de integración y la reversión del check-in; continúa sin instalarse. No se alteraron los scripts antiguos bloqueados de permisos C2. El usuario Windows sysadmin/db_owner **no** valida privilegios mínimos. Con una identidad técnica compartida SQL no distingue empleados funcionales; los controles de rol del cliente no son un límite frente a un cliente modificado. La separación fuerte requiere identidades individuales/grupos o un servicio autenticado que autorice cada sesión. Es una decisión de arquitectura pendiente, no una solución supuesta por esta integración.
 
 ## Mínimo local antes de aceptar el PR
 
@@ -195,6 +195,36 @@ El modo `--backup-ocupacion` instala hasta el paso 12 en la copia temporal. A lo
 agrega el 38 (catálogo, varias habitaciones, edición de piso y cierre de la última estadía) y el 39
 (check-in pendiente de confirmar en otra conexión). Para revisar el formulario en esa copia,
 usá `--backup-ocupacion-ui`.
+
+### Reversión del check-in y reportes
+
+El paso `13_DeshacerCheckIn.sql` incorpora el contrato de Iara del commit `3f9e00e`.
+`dbo.sp_Reserva_DeshacerCheckIn @id_reserva int` devuelve una fila con `id_reserva`, `estado`,
+`fecha_checkin` y `fecha_checkout`. Requiere una reserva en CHECKIN, sin fecha de salida efectiva
+y sin filas en DetalleServicios, incluidos los consumos ya cobrados. La deja CONFIRMADA con
+fecha_checkin NULL. Conserva pagos, habitaciones y sus asignaciones. Usa el mismo bloqueo por
+reserva que consumo y cierre, y retiene el bloqueo sobre los detalles durante las validaciones.
+La migración admite el procedimiento ausente, la versión de Iara y la versión revisada.
+Un cuerpo desconocido detiene la instalación.
+
+`FormReservas` usa el botón, la confirmación y la recarga de Iara con el rol de la sesión.
+Datos y Negocios exponen `DeshacerCheckIn(int idReserva)`. El permiso técnico propuesto es
+EXECUTE sobre el procedimiento. En Formularios, administrador y recepcionista pueden operar.
+`FormReportes` incorpora los gráficos de reservas, ocupación, habitaciones, ingresos y servicios
+de `develop` en `7cfeba5`, con el mismo paquete ScottPlot.WinForms 5.1.59. Administrador y gerente
+pueden consultar reportes. En servicios, el gráfico identifica el criterio de fecha de cada fila.
+
+Para verificar el conjunto completo desde el worktree, ejecutá el siguiente comando.
+
+```powershell
+dotnet run --project tests/HotelTramonto.VerificacionSql -- --correcciones
+```
+
+El verificador restaura el respaldo Pre56 en una copia identificada, pide `INSTALAR`, ejecuta los
+39 casos anteriores y tres de reversión, verifica los históricos y limpia la copia. Los casos nuevos
+cubren conservación de pagos y habitación, rechazos por estado/cierre/consumos y una carrera entre
+consumo y reversión. Para hacer la revisión visual después, usá `--correcciones-ui` en una ejecución
+nueva. Ambas opciones admiten la ruta del respaldo como argumento adicional.
 
 ### Consumos después del check-out
 

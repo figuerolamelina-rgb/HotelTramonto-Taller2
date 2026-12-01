@@ -25,7 +25,7 @@ public sealed class Informe
     public int Pendientes => Pruebas.Count(p => p.Estado == "Pendiente");
 }
 
-public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = false, bool pausaUi = false, bool saldos = false, bool ocupacion = false)
+public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = false, bool pausaUi = false, bool saldos = false, bool ocupacion = false, bool deshacer = false)
 {
     private readonly IdentidadCopia identidad = new(Guid.NewGuid());
     private CopiaSql Copia => new(identidad);
@@ -46,6 +46,10 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
         if (saldos) casos = [.. casos, ("37_SaldosGrillaYDetalle", c => c.SaldosGrillaYDetalle())];
         if (ocupacion) casos = [.. casos, ("38_EstadoHabitacionOcupada", c => c.EstadoHabitacionOcupada()),
             ("39_CambioEstadoContraCheckIn", c => c.CambioEstadoContraCheckIn())];
+        if (deshacer) casos = [.. casos,
+            ("40_DeshacerConservaPagosYHabitacion", c => c.DeshacerConservaPagosYHabitacion()),
+            ("41_DeshacerRechazaCierreYConsumos", c => c.DeshacerRechazaCierreYConsumos()),
+            ("42_DeshacerContraConsumo", c => c.DeshacerContraConsumo())];
         var informe = new Informe { Ejecucion = identidad.Ejecucion, BaseTemporal = identidad.Nombre,
             Pruebas = casos.Select(c => new ResultadoCaso(c.Nombre)).ToList() };
         Directory.CreateDirectory(DirectorioInformes); // Antes de cualquier SQL.
@@ -56,6 +60,8 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
                 throw new InvalidOperationException("Solo se admite la instancia Express local autorizada en LAPTOP-5TSJJUP8.");
             if (!File.Exists(backup) || !Path.GetExtension(backup).Equals(".bak", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Falta el respaldo FULL .bak posterior a categoria y anterior a correcciones 5/6.");
+            if (deshacer && !ocupacion)
+                throw new InvalidOperationException("Deshacer check-in requiere el recorrido previo de ocupación.");
             if (ocupacion && !saldos)
                 throw new InvalidOperationException("La prueba de ocupación requiere el recorrido de saldos.");
             if ((pausaUi || saldos) && !cicloReserva)
@@ -75,6 +81,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
             Console.WriteLine("Se instalará 01 -> 02 -> 04 -> 05 SOLO en la copia temporal; --backup-ciclo agrega 07 -> 08 -> 09 -> 10.");
             if (saldos) Console.WriteLine("Se instalará también 11_SaldosReservas en esta copia.");
             if (ocupacion) Console.WriteLine("Se instalará también 12_EstadoHabitacionOcupada en esta copia.");
+            if (deshacer) Console.WriteLine("Se instalará también 13_DeshacerCheckIn en esta copia.");
             Console.WriteLine("HotelTramontoDB y HotelTramontoDB_Pruebas no se abrirán ni modificarán.");
             Console.Write("Escribí INSTALAR para autorizar la migración de esta copia: ");
             if (Console.ReadLine() != "INSTALAR")
@@ -85,6 +92,7 @@ public sealed class Ejecutor(string raiz, string backup, bool cicloReserva = fal
             if (cicloReserva) { Migrar("07_CicloReserva.sql"); Migrar("08_VerificarCicloReserva.sql"); Migrar("09_ConsultasIntegracion.sql"); Migrar("10_VerificarConsultasIntegracion.sql"); }
             if (saldos) Migrar("11_SaldosReservas.sql");
             if (ocupacion) Migrar("12_EstadoHabitacionOcupada.sql");
+            if (deshacer) Migrar("13_DeshacerCheckIn.sql");
             try { historicos.Verificar(Copia); }
             catch { informe.Historicos = "FALLIDA: se detectó un cambio histórico"; throw; }
             informe.Etapa = $"{casos.Length} pruebas SQL";

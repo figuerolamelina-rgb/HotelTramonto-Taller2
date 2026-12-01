@@ -49,6 +49,7 @@ INSERT @Rutas VALUES
 (N'dbo.sp_ReservaTemporal_ListarPendientes'),
 (N'dbo.sp_Reserva_Cancelar'),
 (N'dbo.sp_Reserva_CheckIn'),
+    (N'dbo.sp_Reserva_DeshacerCheckIn'),
 (N'dbo.sp_Reserva_CheckOut'),
 (N'dbo.sp_Reserva_ConsultarSaldo'),
 (N'dbo.sp_Reserva_Listar'),
