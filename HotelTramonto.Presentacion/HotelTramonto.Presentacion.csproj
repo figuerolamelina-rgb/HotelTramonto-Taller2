@@ -19,6 +19,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="QuestPDF" Version="2026.9.2" />
+    <PackageReference Include="ScottPlot.WinForms" Version="5.1.59" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\HotelTramonto.Entidades\HotelTramonto.Entidades.csproj" />
     <ProjectReference Include="..\HotelTramonto.Negocios\HotelTramonto.Negocios.csproj" />
   </ItemGroup>

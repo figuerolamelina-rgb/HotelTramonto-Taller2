@@ -1,4 +1,4 @@
-﻿
+
 using HotelTramonto.Entidades;
 using HotelTramonto.Negocios;
 using System;
@@ -12,6 +12,7 @@ namespace HotelTramonto.Presentacion
 {
     public partial class FormReservas : Form
     {
+        private readonly string rolOperacion;
         private readonly int idUsuario;
 
         private readonly Color marron = Color.FromArgb(74, 48, 39);
@@ -25,9 +26,12 @@ namespace HotelTramonto.Presentacion
         private Panel pnlFiltros;
         private Label lblTituloFiltros;
 
-        public FormReservas(int idUsuario)
+        public FormReservas(int idUsuario, string rol)
         {
+            PermisosOperacion.Exigir(rol);
+            rolOperacion = rol;
             InitializeComponent();
+            PresentacionTablas.Conectar(this);
 
             this.idUsuario = idUsuario;
 
@@ -159,8 +163,22 @@ namespace HotelTramonto.Presentacion
             btnCheckOut.Location = new Point(180, 290);
             btnCheckOut.Size = new Size(130, 40);
 
+            var btnDeshacerCheckIn = new Button();
+
+            EstilizarBotonReserva(
+                btnDeshacerCheckIn,
+                "Deshacer Check-in",
+                Color.FromArgb(160, 75, 65));
+
+            btnDeshacerCheckIn.Location = new Point(325, 290);
+            btnDeshacerCheckIn.Size = new Size(180, 40);
+
+            btnDeshacerCheckIn.Click += btnDeshacerCheckIn_Click;
+
+            Controls.Add(btnDeshacerCheckIn);
+
             EstilizarBotonReserva(btnConsultarSaldo, "Consultar saldo", marronClaro);
-            btnConsultarSaldo.Location = new Point(325, 290);
+            btnConsultarSaldo.Location = new Point(520, 290);
             btnConsultarSaldo.Size = new Size(155, 40);
 
             // TABLA DE RESERVAS
@@ -519,8 +537,10 @@ namespace HotelTramonto.Presentacion
         {
             try
             {
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
                 dgvReservas.DataSource = negocio.Listar();
+
+                ConfigurarColumnasReservas();
 
                 dgvReservas.ReadOnly = true;
                 dgvReservas.SelectionMode =
@@ -550,11 +570,74 @@ namespace HotelTramonto.Presentacion
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al cargar las reservas:\n" + ex.Message,
+                    "Error al cargar las reservas:\n" + RegistroErrores.Mensaje(ex),
                     "Error",
                     MessageBoxIcon.Error);
             }
         }
+
+
+
+        private void ConfigurarColumnasReservas()
+        {
+            if (dgvReservas.Columns.Count == 0)
+                return;
+
+            // Ocultar identificadores internos
+            if (dgvReservas.Columns.Contains("id_huesped"))
+                dgvReservas.Columns["id_huesped"].Visible = false;
+
+            if (dgvReservas.Columns.Contains("id_usuario"))
+                dgvReservas.Columns["id_usuario"].Visible = false;
+
+            // Encabezados visibles
+            CambiarEncabezado("id_reserva", "N.º de reserva");
+            CambiarEncabezado("nombre_huesped", "Nombre del huésped");
+            CambiarEncabezado("apellido_huesped", "Apellido del huésped");
+            CambiarEncabezado("nombre_usuario", "Nombre del usuario");
+            CambiarEncabezado("apellido_usuario", "Apellido del usuario");
+            CambiarEncabezado("fecha_entrada", "Entrada");
+            CambiarEncabezado("fecha_salida", "Salida");
+            CambiarEncabezado("estado", "Estado");
+            CambiarEncabezado("total", "Importe total");
+            CambiarEncabezado("habitaciones", "Habitación");
+            CambiarEncabezado("saldo_alojamiento", "Saldo pendiente");
+            CambiarEncabezado("saldo_servicios", "Servicios pendientes");
+            CambiarEncabezado("observaciones", "Observaciones");
+
+            foreach (string nombre in new[] { "saldo_alojamiento", "saldo_servicios" })
+            {
+                if (!dgvReservas.Columns.Contains(nombre)) continue;
+                var estilo = dgvReservas.Columns[nombre].DefaultCellStyle;
+                estilo.Format = "C2";
+                estilo.FormatProvider = CultureInfo.GetCultureInfo("es-AR");
+                estilo.Alignment = DataGridViewContentAlignment.MiddleRight;
+            }
+
+            // Formato del importe
+            if (dgvReservas.Columns.Contains("total"))
+            {
+                dgvReservas.Columns["total"].DefaultCellStyle.Format = "N2";
+                dgvReservas.Columns["total"].DefaultCellStyle.Alignment =
+                    DataGridViewContentAlignment.MiddleRight;
+            }
+
+            // Ancho de observaciones
+            if (dgvReservas.Columns.Contains("observaciones"))
+            {
+                dgvReservas.Columns["observaciones"].Width = 240;
+                dgvReservas.Columns["observaciones"].MinimumWidth = 180;
+            }
+        }
+
+        private void CambiarEncabezado(string nombreColumna, string encabezado)
+        {
+            if (dgvReservas.Columns.Contains(nombreColumna))
+            {
+                dgvReservas.Columns[nombreColumna].HeaderText = encabezado;
+            }
+        }
+
 
         private void btnActualizar_Click(object sender, EventArgs e)
         {
@@ -594,7 +677,7 @@ namespace HotelTramonto.Presentacion
 
             try
             {
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
                 negocio.Cancelar(idReserva);
 
                 MostrarMensaje(
@@ -606,7 +689,7 @@ namespace HotelTramonto.Presentacion
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "No se pudo cancelar la reserva:\n" + ex.Message,
+                    "No se pudo cancelar la reserva:\n" + RegistroErrores.Mensaje(ex),
                     "Error al cancelar",
                     MessageBoxIcon.Error);
             }
@@ -630,7 +713,7 @@ namespace HotelTramonto.Presentacion
         {
             try
             {
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
 
                 if (cmbEstado.SelectedItem == null)
                 {
@@ -650,12 +733,13 @@ namespace HotelTramonto.Presentacion
                 else
                 {
                     dgvReservas.DataSource = negocio.ListarPorEstado(estado);
+                    ConfigurarColumnasReservas();
                 }
             }
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al filtrar las reservas:\n" + ex.Message,
+                    "Error al filtrar las reservas:\n" + RegistroErrores.Mensaje(ex),
                     "Error de filtro",
                     MessageBoxIcon.Error);
             }
@@ -674,16 +758,18 @@ namespace HotelTramonto.Presentacion
 
             try
             {
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
 
                 dgvReservas.DataSource = negocio.ListarPorFechas(
                     dtpFechaDesde.Value.Date,
                     dtpFechaHasta.Value.Date);
+
+                ConfigurarColumnasReservas();
             }
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al filtrar las reservas por fechas:\n" + ex.Message,
+                    "Error al filtrar las reservas por fechas:\n" + RegistroErrores.Mensaje(ex),
                     "Error de filtro",
                     MessageBoxIcon.Error);
             }
@@ -705,7 +791,7 @@ namespace HotelTramonto.Presentacion
                 int idReserva = Convert.ToInt32(
                     dgvReservas.CurrentRow.Cells["id_reserva"].Value);
 
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
                 DataTable resultado = negocio.ConsultarSaldo(idReserva);
 
                 if (resultado.Rows.Count > 0)
@@ -723,6 +809,9 @@ namespace HotelTramonto.Presentacion
 
                     decimal totalServicios =
                         Convert.ToDecimal(fila["total_servicios"]);
+                    decimal pagadoServicios = Convert.ToDecimal(fila["pagado_servicios"]);
+                    decimal saldoServicios = Convert.ToDecimal(fila["saldo_servicios"]);
+                    decimal totalPendiente = Convert.ToDecimal(fila["total_pendiente"]);
 
                     CultureInfo cultura = CultureInfo.GetCultureInfo("es-AR");
 
@@ -741,6 +830,9 @@ namespace HotelTramonto.Presentacion
 
                     mensaje.AppendLine("Total servicios: " +
                         totalServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Pagado servicios: " + pagadoServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Servicios pendientes: " + saldoServicios.ToString("C2", cultura));
+                    mensaje.AppendLine("Total pendiente: " + totalPendiente.ToString("C2", cultura));
 
                     MostrarMensaje(
                         mensaje.ToString(),
@@ -757,7 +849,7 @@ namespace HotelTramonto.Presentacion
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al consultar el saldo:\n" + ex.Message,
+                    "Error al consultar el saldo:\n" + RegistroErrores.Mensaje(ex),
                     "Error al consultar saldo",
                     MessageBoxIcon.Error);
             }
@@ -779,7 +871,7 @@ namespace HotelTramonto.Presentacion
                 int idReserva = Convert.ToInt32(
                     dgvReservas.CurrentRow.Cells["id_reserva"].Value);
 
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
                 negocio.CheckIn(idReserva);
 
                 MostrarMensaje(
@@ -791,8 +883,77 @@ namespace HotelTramonto.Presentacion
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al registrar el check-in:\n" + ex.Message,
+                    "Error al registrar el check-in:\n" + RegistroErrores.Mensaje(ex),
                     "Error de check-in",
+                    MessageBoxIcon.Error);
+            }
+        }
+
+        private void btnDeshacerCheckIn_Click(object sender, EventArgs e)
+        {
+            if (dgvReservas.CurrentRow == null ||
+                dgvReservas.CurrentRow.IsNewRow)
+            {
+                MostrarMensaje(
+                    "Seleccione una reserva.",
+                    "Reserva no seleccionada",
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
+            try
+            {
+                int idReserva = Convert.ToInt32(
+                    dgvReservas.CurrentRow.Cells["id_reserva"].Value);
+
+                string? estado = Convert.ToString(
+                    dgvReservas.CurrentRow.Cells["estado"].Value);
+
+                if (estado != "CHECKIN")
+                {
+                    MostrarMensaje(
+                        "Solo se puede deshacer el check-in de una reserva que esté en estado CHECKIN.",
+                        "Operación no permitida",
+                        MessageBoxIcon.Warning);
+                    return;
+                }
+
+                DialogResult confirmacion = MostrarConfirmacion(
+                    "¿Está seguro de que desea deshacer el check-in de la reserva N° "
+                    + idReserva + "?\n\nLa reserva volverá al estado CONFIRMADA.",
+                    "Confirmar deshacer check-in");
+
+                if (confirmacion != DialogResult.Yes)
+                    return;
+
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
+
+                negocio.DeshacerCheckIn(idReserva);
+
+                MostrarMensaje(
+                    "El check-in de la reserva N° " + idReserva +
+                    " se deshizo correctamente.\nLa reserva volvió al estado CONFIRMADA.",
+                    "Check-in deshecho");
+
+                CargarReservas();
+            }
+            catch (Microsoft.Data.SqlClient.SqlException ex) when (ex.Number is >= 50040 and <= 50043)
+            {
+                string motivo = ex.Number switch
+                {
+                    50040 => "La reserva seleccionada ya no existe.",
+                    50041 => "La reserva ya no está en estado CHECKIN.",
+                    50042 => "La reserva ya tiene fecha de check-out.",
+                    _ => "La reserva tiene consumos registrados."
+                };
+                MostrarMensaje(motivo, "No se pudo deshacer el check-in", MessageBoxIcon.Warning);
+                CargarReservas();
+            }
+            catch (Exception ex)
+            {
+                MostrarMensaje(
+                    "No se pudo deshacer el check-in:\n" + RegistroErrores.Mensaje(ex),
+                    "Error al deshacer check-in",
                     MessageBoxIcon.Error);
             }
         }
@@ -813,7 +974,7 @@ namespace HotelTramonto.Presentacion
                 int idReserva = Convert.ToInt32(
                     dgvReservas.CurrentRow.Cells["id_reserva"].Value);
 
-                ReservaNegocios negocio = new ReservaNegocios();
+                ReservaNegocios negocio = new ReservaNegocios(rolOperacion);
                 negocio.CheckOut(idReserva);
 
                 MostrarMensaje(
@@ -825,7 +986,7 @@ namespace HotelTramonto.Presentacion
             catch (Exception ex)
             {
                 MostrarMensaje(
-                    "Error al registrar el check-out:\n" + ex.Message,
+                    "Error al registrar el check-out:\n" + RegistroErrores.Mensaje(ex),
                     "Error de check-out",
                     MessageBoxIcon.Error);
             }
@@ -833,7 +994,7 @@ namespace HotelTramonto.Presentacion
 
         private void btnNuevaReserva_Click(object sender, EventArgs e)
         {
-            using (FormNuevaReserva formulario = new FormNuevaReserva(idUsuario))
+            using (FormNuevaReserva formulario = new FormNuevaReserva(idUsuario, rolOperacion))
             {
                 if (formulario.ShowDialog(this) == DialogResult.OK)
                 {

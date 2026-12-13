@@ -1,4 +1,4 @@
-﻿
+
 using System;
 using System.Data;
 using HotelTramonto.Datos;
@@ -51,12 +51,26 @@ namespace HotelTramonto.Negocios
 
             ValidarDatos(tipoHabitacion, piso, numero, estado);
 
+            DataRow actual = BuscarPorId(idHabitacion).Rows[0];
+            if (EstadoBloqueado(actual) &&
+                !string.Equals(actual.Field<string>("estado")?.Trim(), estado.Trim(), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(MotivoEstadoBloqueado);
+
             habitacionDatos.Modificar(
                 idHabitacion,
                 tipoHabitacion,
                 piso,
                 numero.Trim(),
                 estado.Trim());
+        }
+
+        public const string MotivoEstadoBloqueado = "La habitación está ocupada. No se puede cambiar su estado.";
+
+        public static bool EstadoBloqueado(DataRow habitacion)
+        {
+            if (!habitacion.Table.Columns.Contains("estado_bloqueado") || habitacion["estado_bloqueado"] is not bool bloqueado)
+                throw new InvalidOperationException("Falta verificar la ocupación de la habitación. Revisá el paso SQL 12.");
+            return bloqueado;
         }
 
         public void Desactivar(
@@ -75,6 +89,12 @@ namespace HotelTramonto.Negocios
         public DataTable Listar()
         {
             return habitacionDatos.Listar();
+        }
+
+        public DataTable ListarConReservaCheckIn(string? rol = null)
+        {
+            PermisosOperacion.Exigir(rol);
+            return habitacionDatos.ListarConReservaCheckIn();
         }
 
         public DataTable BuscarPorId(int idHabitacion)
